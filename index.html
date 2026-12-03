@@ -413,7 +413,40 @@ async function loadAnnouncementValue(){const {data}=await supabaseClient.from("a
 $("announcementForm").addEventListener("submit",async e=>{e.preventDefault();const message=$("announcementText").value.trim();const {data,error}=await supabaseClient.from("announcements").select("id").limit(1);if(error){status("announcementStatus",error.message);return;}let result;if(data?.length){const payload={title:message||" ",message,is_active:!!message};result=await supabaseClient.from("announcements").update(payload).eq("id",data[0].id);}else if(message){result=await supabaseClient.from("announcements").insert({title:message,message,is_active:true});}else{result={error:null};}status("announcementStatus",result.error?result.error.message:(message?"Announcement saved.":"Announcement hidden; nothing is displayed by default."));if(!result.error){$("announcementBar").textContent=message;$("announcementBar").classList.toggle("show",!!message);}});
 async function loadAdminPrayers(){const {data,error}=await supabaseClient.from("prayer_requests").select("*").order("created_at",{ascending:false});if(error){status("prayerAdminStatus","Could not load requests: "+error.message);return;}$("adminPrayers").innerHTML=(data||[]).map(x=>`<article class="item"><strong>${esc(x.name||"Anonymous")}</strong><p>${esc(x.request||x.message||"")}</p><small>${x.created_at?new Date(x.created_at).toLocaleString():""}</small><div style="margin-top:8px"><button class="button danger" data-delete-prayer="${esc(x.id)}">Delete</button></div></article>`).join("")||'<p class="status">No prayer requests.</p>';}
 $("adminPrayers").addEventListener("click",async e=>{const b=e.target.closest("[data-delete-prayer]");if(b&&confirm("Delete this prayer request?")){const {error}=await supabaseClient.from("prayer_requests").delete().eq("id",b.dataset.deletePrayer);status("prayerAdminStatus",error?error.message:"Request deleted.");await loadAdminPrayers();}});
-async function loadAdminUsers(){const {data,error}=await supabaseClient.from("admin_users").select("user_id");if(error){$("adminUsers").textContent="Could not load administrators: "+error.message;return;}const ids=(data||[]).map(x=>x.user_id);$("adminUsers").innerHTML=ids.map(id=>`<div class="admin-row"><span><strong>Administrator</strong><br><small>${esc(id===currentUser?.id?currentUser.email:"Admin account")}</small></span>${id===currentUser?.id?'<span class="pill">You</span>':`<button class="button danger" data-remove-admin="${esc(id)}">Remove</button>`}</div>`).join("")||'<p>No admins found.</p>';}
+async function loadAdminUsers() {
+  const { data, error } = await supabaseClient
+    .from("admin_users")
+    .select("user_id,email");
+
+  if (error) {
+    $("adminUsers").textContent =
+      "Could not load administrators: " + error.message;
+    return;
+  }
+
+  $("adminUsers").innerHTML = (data || []).map(admin => `
+    <div class="admin-row">
+      <span>
+        <strong>Administrator</strong><br>
+        <small>${esc(
+          admin.email ||
+          (admin.user_id === currentUser?.id
+            ? currentUser.email
+            : "Email not saved")
+        )}</small>
+      </span>
+
+      ${
+        admin.user_id === currentUser?.id
+          ? '<span class="pill">You</span>'
+          : `<button class="button danger"
+              data-remove-admin="${esc(admin.user_id)}">
+              Remove
+            </button>`
+      }
+    </div>
+  `).join("") || "<p>No admins found.</p>";
+}
   
 $("inviteForm").addEventListener("submit",async e=>{e.preventDefault();status("inviteStatus","Sending invitation…");const {data,error}=await supabaseClient.functions.invoke("invite-admin",{body:{email:$("inviteEmail").value.trim()}});if(error){status("inviteStatus","Invitation could not be sent. Deploy the invite-admin function and configure its secret first. Details: "+error.message);return;}status("inviteStatus",data?.message||"Invitation sent.");$("inviteForm").reset();await loadAdminUsers();});
 $("signOut").addEventListener("click",async()=>{await supabaseClient.auth.signOut();currentUser=null;$("dashboard").classList.add("hidden");$("loginArea").classList.remove("hidden");$("loginForm").reset();status("globalAdminStatus","Signed out.");});
