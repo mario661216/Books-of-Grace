@@ -383,14 +383,38 @@ $("saleForm").addEventListener("submit",async e=>{e.preventDefault();status("sal
  const row={title:$("saleTitle").value.trim(),description:$("saleDescription").value.trim(),start_date:$("saleStart").value||null,end_date:$("saleEnd").value||null};if(image_url)row.image_url=image_url;
  const id=$("saleId").value;const result=id?await supabaseClient.from("sales").update(row).eq("id",id):await supabaseClient.from("sales").insert(row);
  if(result.error){status("saleStatus","Save failed: "+result.error.message);return;}$("saleForm").reset();$("saleId").value="";$("saleCancel").classList.add("hidden");status("saleStatus","Sale saved.");await loadAdminSales();});
-$("adminEvents").addEventListener("click",async e=>{const edit=e.target.closest("[data-edit-event]");const del=e.target.closest("[data-delete-event]");if(edit){const x=eventsCache.find(x=>String(x.id)===edit.dataset.editEvent);if(!x)return;$("eventId").value=x.id;$("eventTitle").value=x.title||"";$("eventDescription").value=x.description||"";$("eventDate").value=x.event_date||"";}if(del&&confirm("Delete this event?")){const {error}=await supabaseClient.from("events").delete().eq("id",del.dataset.deleteEvent);status("eventStatus",error?error.message:"Event deleted.");await loadAdminEvents();}});
+$("adminUsers").addEventListener("click", async e => {
+  const b = e.target.closest("[data-remove-admin]");
+  if (!b) return;
+
+  if (!confirm("Permanently remove this administrator AND delete their login account?")) return;
+
+  b.disabled = true;
+
+  try {
+    const { data, error } = await supabaseClient.functions.invoke(
+      "remove-admin",
+      { body: { user_id: b.dataset.removeAdmin } }
+    );
+
+    if (error) throw error;
+    if (data?.error) throw new Error(data.error);
+
+    status("inviteStatus", "Administrator and login account permanently removed.");
+    await loadAdminUsers();
+
+  } catch (error) {
+    status("inviteStatus", "Could not remove administrator: " + error.message);
+    b.disabled = false;
+  }
+});
 $("eventForm").addEventListener("submit",async e=>{e.preventDefault();const row={title:$("eventTitle").value.trim(),description:$("eventDescription").value.trim(),event_date:$("eventDate").value||null};const id=$("eventId").value;const result=id?await supabaseClient.from("events").update(row).eq("id",id):await supabaseClient.from("events").insert(row);status("eventStatus",result.error?result.error.message:"Event saved.");if(!result.error){$("eventForm").reset();$("eventId").value="";await loadAdminEvents();}});
 async function loadAnnouncementValue(){const {data}=await supabaseClient.from("announcements").select("*").limit(1);if(data?.length)$("announcementText").value=data[0].message||"";else $("announcementText").value="";}
 $("announcementForm").addEventListener("submit",async e=>{e.preventDefault();const message=$("announcementText").value.trim();const {data,error}=await supabaseClient.from("announcements").select("id").limit(1);if(error){status("announcementStatus",error.message);return;}let result;if(data?.length){const payload={title:message||" ",message,is_active:!!message};result=await supabaseClient.from("announcements").update(payload).eq("id",data[0].id);}else if(message){result=await supabaseClient.from("announcements").insert({title:message,message,is_active:true});}else{result={error:null};}status("announcementStatus",result.error?result.error.message:(message?"Announcement saved.":"Announcement hidden; nothing is displayed by default."));if(!result.error){$("announcementBar").textContent=message;$("announcementBar").classList.toggle("show",!!message);}});
 async function loadAdminPrayers(){const {data,error}=await supabaseClient.from("prayer_requests").select("*").order("created_at",{ascending:false});if(error){status("prayerAdminStatus","Could not load requests: "+error.message);return;}$("adminPrayers").innerHTML=(data||[]).map(x=>`<article class="item"><strong>${esc(x.name||"Anonymous")}</strong><p>${esc(x.request||x.message||"")}</p><small>${x.created_at?new Date(x.created_at).toLocaleString():""}</small><div style="margin-top:8px"><button class="button danger" data-delete-prayer="${esc(x.id)}">Delete</button></div></article>`).join("")||'<p class="status">No prayer requests.</p>';}
 $("adminPrayers").addEventListener("click",async e=>{const b=e.target.closest("[data-delete-prayer]");if(b&&confirm("Delete this prayer request?")){const {error}=await supabaseClient.from("prayer_requests").delete().eq("id",b.dataset.deletePrayer);status("prayerAdminStatus",error?error.message:"Request deleted.");await loadAdminPrayers();}});
 async function loadAdminUsers(){const {data,error}=await supabaseClient.from("admin_users").select("user_id");if(error){$("adminUsers").textContent="Could not load administrators: "+error.message;return;}const ids=(data||[]).map(x=>x.user_id);$("adminUsers").innerHTML=ids.map(id=>`<div class="admin-row"><span><strong>Administrator</strong><br><small>${esc(id===currentUser?.id?currentUser.email:"Admin account")}</small></span>${id===currentUser?.id?'<span class="pill">You</span>':`<button class="button danger" data-remove-admin="${esc(id)}">Remove</button>`}</div>`).join("")||'<p>No admins found.</p>';}
-$("adminUsers").addEventListener("click",async e=>{const b=e.target.closest("[data-remove-admin]");if(b&&confirm("Remove this administrator's access?")){const {error}=await supabaseClient.from("admin_users").delete().eq("user_id",b.dataset.removeAdmin);status("inviteStatus",error?error.message:"Administrator access removed.");await loadAdminUsers();}});
+  
 $("inviteForm").addEventListener("submit",async e=>{e.preventDefault();status("inviteStatus","Sending invitation…");const {data,error}=await supabaseClient.functions.invoke("invite-admin",{body:{email:$("inviteEmail").value.trim()}});if(error){status("inviteStatus","Invitation could not be sent. Deploy the invite-admin function and configure its secret first. Details: "+error.message);return;}status("inviteStatus",data?.message||"Invitation sent.");$("inviteForm").reset();await loadAdminUsers();});
 $("signOut").addEventListener("click",async()=>{await supabaseClient.auth.signOut();currentUser=null;$("dashboard").classList.add("hidden");$("loginArea").classList.remove("hidden");$("loginForm").reset();status("globalAdminStatus","Signed out.");});
 supabaseClient.auth.onAuthStateChange((event,session)=>{
