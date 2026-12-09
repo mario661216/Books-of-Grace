@@ -1230,30 +1230,81 @@ loadPublic();loadPublicPrayerRequests();loadPublicReviews();window.addEventListe
 
 
 </script>
+<!-- Gently guide first-time visitors to Current Sales, unless they interact first. -->
 <script>
-// Auto-scroll to Current Sales after 3.5 seconds unless the visitor interacts.
 window.addEventListener("DOMContentLoaded", () => {
+  const salesSection = document.getElementById("sales");
+  if (!salesSection) return;
+
+  const delayMs = 3800;
+  const durationMs = 1450;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let cancelled = false;
-  const timer = window.setTimeout(() => {
-    if (cancelled) return;
-    const salesSection = document.getElementById("sales");
-    if (!salesSection) return;
-    const header = document.querySelector(".site-header");
-    const headerHeight = header ? header.getBoundingClientRect().height : 0;
-    const targetTop = salesSection.getBoundingClientRect().top + window.scrollY - headerHeight;
-    window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
-  }, 3500);
+  let animationFrame = 0;
+  let started = false;
+
+  // Do not pull visitors away from a restored scroll position or an anchor link.
+  if (window.scrollY > 8 || window.location.hash) return;
 
   const cancelAutoScroll = () => {
+    if (started) return;
     cancelled = true;
     window.clearTimeout(timer);
+    if (animationFrame) cancelAnimationFrame(animationFrame);
   };
-  // Any manual wheel/touch scroll gesture, even a tiny one, cancels the jump.
+
+  // Any intentional input means the visitor is navigating; leave them in control.
   window.addEventListener("wheel", cancelAutoScroll, { passive: true, once: true });
   window.addEventListener("touchstart", cancelAutoScroll, { passive: true, once: true });
+  window.addEventListener("pointerdown", cancelAutoScroll, { passive: true, once: true });
   window.addEventListener("keydown", (event) => {
-    if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) cancelAutoScroll();
-  });
+    if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) {
+      cancelAutoScroll();
+    }
+  }, { once: true });
+
+  function getSalesTarget() {
+    const announcement = document.getElementById("announcementBar");
+    const header = document.querySelector(".site-header");
+    const announcementHeight = announcement && announcement.classList.contains("show")
+      ? announcement.getBoundingClientRect().height : 0;
+    const headerHeight = header ? header.getBoundingClientRect().height : 0;
+    const top = salesSection.getBoundingClientRect().top + window.scrollY
+      - announcementHeight - headerHeight - 12;
+    return Math.max(0, top);
+  }
+
+  const timer = window.setTimeout(() => {
+    if (cancelled || window.scrollY > 8) return;
+    started = true;
+
+    if (reduceMotion) {
+      window.scrollTo({ top: getSalesTarget(), behavior: "auto" });
+      return;
+    }
+
+    const startY = window.scrollY;
+    const startTime = performance.now();
+
+    const animate = (now) => {
+      // Recalculate the destination while animating so late-loading content
+      // or a changing announcement/header height does not leave the page misaligned.
+      const progress = Math.min(1, (now - startTime) / durationMs);
+      const eased = progress < 0.5
+        ? 4 * progress * progress * progress
+        : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+      const targetY = getSalesTarget();
+      window.scrollTo(0, startY + (targetY - startY) * eased);
+
+      if (progress < 1) {
+        animationFrame = requestAnimationFrame(animate);
+      } else {
+        window.scrollTo(0, getSalesTarget());
+      }
+    };
+
+    animationFrame = requestAnimationFrame(animate);
+  }, delayMs);
 });
 </script>
 
